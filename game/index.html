@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mochi's Yarn Maze</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    background: linear-gradient(#8fd3ff, #dff4ff);
+    color: #274435;
+    -webkit-user-select: none; user-select: none;
+    touch-action: none;
+  }
+  #scene { position: fixed; inset: 0; display: block; }
+  .panel {
+    position: fixed; z-index: 10;
+    background: rgba(255,255,255,.88);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    border-radius: 16px;
+    box-shadow: 0 6px 24px rgba(30,60,40,.18);
+  }
+  #hud {
+    top: 14px; left: 14px; padding: 10px 16px;
+    display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+    font-weight: 700; font-size: 16px; max-width: calc(100vw - 220px);
+  }
+  #hud .lvl { color: #e06a8b; }
+  #hud .stat small { display: block; font-size: 10px; letter-spacing: .12em; color: #6b8a76; }
+  #mapwrap { top: 14px; right: 14px; padding: 8px; text-align: center; }
+  #mapwrap div { font-size: 11px; font-weight: 800; letter-spacing: .14em; color: #2e7d4f; margin-bottom: 4px; }
+  #minimap { display: block; border-radius: 10px; }
+  #controls { bottom: 14px; left: 14px; padding: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    border: 0; border-radius: 999px; padding: 9px 16px;
+    font: 700 14px inherit; cursor: pointer; color: #274435;
+    background: #fff; box-shadow: 0 3px 10px rgba(30,60,40,.18);
+    transition: transform .12s, background .12s;
+  }
+  button:hover { transform: translateY(-1px); background: #f2fbf0; }
+  button:disabled { opacity: .45; cursor: default; transform: none; }
+  button.primary { background: #ff5d8f; color: #fff; font-size: 17px; padding: 13px 34px; }
+  button.primary:hover { background: #ff739e; }
+  #hint {
+    bottom: 14px; right: 14px; padding: 9px 14px;
+    font-size: 13px; font-weight: 600;
+  }
+  #toast {
+    position: fixed; z-index: 15; left: 50%; bottom: 86px;
+    transform: translateX(-50%) translateY(16px);
+    background: rgba(39,68,53,.92); color: #fff;
+    padding: 10px 20px; border-radius: 999px; font-weight: 700; font-size: 15px;
+    opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .overlay {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, rgba(20,40,60,.06), rgba(20,40,60,.36));
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    background: rgba(255,255,255,.95); border-radius: 26px;
+    padding: 34px 44px; text-align: center;
+    box-shadow: 0 18px 60px rgba(20,50,35,.3);
+    max-width: min(92vw, 540px);
+  }
+  .card h1 { font-size: 42px; line-height: 1.08; color: #2e7d4f; }
+  .card h1 span { color: #ff5d8f; }
+  .card h2 { font-size: 34px; color: #2e7d4f; }
+  .card p { margin: 14px 0; font-size: 16px; line-height: 1.55; }
+  .keys { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 12px 0 20px; }
+  .keys b {
+    background: #eef7ee; border: 1px solid #cfe6cf; border-bottom-width: 3px;
+    border-radius: 8px; padding: 4px 10px; font-size: 13px;
+  }
+  .winstats { display: flex; gap: 26px; justify-content: center; margin: 16px 0 22px; }
+  .winstats div { font-size: 24px; font-weight: 800; color: #e06a8b; }
+  .winstats small { display: block; font-size: 11px; letter-spacing: .12em; color: #6b8a76; }
+  #stars { font-size: 34px; letter-spacing: 6px; color: #ffb703; margin-top: 6px; }
+  @media (max-width: 640px) {
+    #hud { font-size: 13px; gap: 10px; max-width: calc(100vw - 150px); }
+    #minimap { width: 104px; height: 104px; }
+    #hint { display: none; }
+    .card h1 { font-size: 32px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="hud" class="panel">
+  <span class="lvl" id="hudLevel">Level 1</span>
+  <span class="stat"><small>TIME</small><span id="hudTime">0:00</span></span>
+  <span class="stat"><small>STEPS</small><span id="hudSteps">0</span></span>
+  <span class="stat"><small>YARN</small><span id="hudYarn">0/5</span></span>
+  <span class="stat"><small>SNIFFS</small><span id="hudSniff">1</span></span>
+</div>
+
+<div id="mapwrap" class="panel">
+  <div>MOCHI'S MAP</div>
+  <canvas id="minimap" width="168" height="168"></canvas>
+</div>
+
+<div id="controls" class="panel">
+  <button id="btnSniff" title="Spend a sniff to reveal the true route (H)">👃 Sniff</button>
+  <button id="btnRestart" title="Restart this maze (R)">↻ Restart</button>
+  <button id="btnDusk" title="Toggle day / dusk">🌇 Dusk</button>
+  <button id="btnSound" title="Toggle sound">🔊 Sound</button>
+</div>
+
+<div id="hint" class="panel">WASD / arrows walk · drag to look · H sniff · follow the golden light</div>
+<div id="toast"></div>
+
+<div id="titleOverlay" class="overlay">
+  <div class="card">
+    <h1>Mochi's<br><span>Yarn Maze</span> 🐱🧶</h1>
+    <p>Guide Mochi the cat through the hedge maze on her floating island.
+       Gather glowing yarn balls, spend a <b>sniff</b> to reveal the true route,
+       and slip through the <b>golden gate</b> — every run is timed and step-counted,
+       and each level grows the maze.</p>
+    <div class="keys">
+      <b>W A S D</b><b>← ↑ ↓ →</b><b>drag = look</b><b>H = sniff</b><b>R = restart</b>
+    </div>
+    <button id="btnStart" class="primary">Start exploring</button>
+  </div>
+</div>
+
+<div id="winOverlay" class="overlay hidden">
+  <div class="card">
+    <h2>Through the golden gate! 🎉</h2>
+    <div id="stars">★★★</div>
+    <div class="winstats">
+      <div><small>TIME</small><span id="winTime">0:00</span></div>
+      <div><small>STEPS</small><span id="winSteps">0</span></div>
+      <div><small>YARN</small><span id="winYarn">0/5</span></div>
+    </div>
+    <p id="winNote">Mochi found her way out.</p>
+    <button id="btnNext" class="primary">Next maze →</button>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
